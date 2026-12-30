@@ -1,0 +1,19 @@
+{
+  "id": "open-films",
+  "name": "Open films",
+  "version": 1,
+  "items": [
+    {
+      "id": "bbb-hls",
+      "title": "Big Buck Bunny (HLS)",
+      "description": "Blender Foundation, CC BY. Public HLS test stream.",
+      "url": "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
+    },
+    {
+      "id": "sintel-p2p",
+      "title": "Sintel (P2P)",
+      "description": "Blender Foundation, CC BY. Streamed over BitTorrent.",
+      "url": "magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=Sintel&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337&tr=wss%3A%2F%2Ftracker.openwebtorrent.com&ws=https%3A%2F%2Fwebtorrent.io%2Ftorrents%2F"
+    }
+  ]
+}
