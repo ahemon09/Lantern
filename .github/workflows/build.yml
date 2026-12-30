@@ -3,6 +3,8 @@ on: [push, pull_request, workflow_dispatch]
 jobs:
   apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -14,3 +16,13 @@ jobs:
         with:
           name: lantern-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+      - name: Publish release
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/.*versionName = "\(.*\)"/\1/p' app/build.gradle.kts)
+          if gh release view "v$version" >/dev/null 2>&1; then echo "v$version already released"; exit 0; fi
+          cp app/build/outputs/apk/debug/app-debug.apk "Lantern-$version-debug.apk"
+          gh release create "v$version" "Lantern-$version-debug.apk" --target "$GITHUB_SHA" \
+            --title "Lantern $version" --notes "Debug build. Not yet tested on a device."
