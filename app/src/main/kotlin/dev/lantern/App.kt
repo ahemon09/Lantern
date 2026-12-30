@@ -12,10 +12,10 @@ import java.net.URL
 import java.security.MessageDigest
 
 data class Settings(
-    val theme: String = "system",
+    val theme: String = "dark",
     val amoled: Boolean = false,
     val dynamicColor: Boolean = false,
-    val accent: Int = 0xFFFFB300.toInt(),
+    val accent: Int = 0xFFAEC6FF.toInt(),
     val columns: Int = 2,
     val subScale: Float = 1f,
     val subColor: Int = -1,
@@ -111,6 +111,7 @@ class Repositories(context: Context) {
 class App : Application() {
     val store by lazy { Store(this) }
     val repositories by lazy { Repositories(this) }
+    val library by lazy { Library(this) }
     val media by lazy { Media(this) }
     val torrents by lazy { Torrents(this) }
 }

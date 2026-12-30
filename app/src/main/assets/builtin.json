@@ -1,0 +1,40 @@
+{
+  "id": "open-films",
+  "name": "Open films",
+  "items": [
+    {
+      "id": "sintel",
+      "title": "Sintel",
+      "description": "A young woman crosses a harsh world looking for the baby dragon she raised. Blender Foundation, CC BY.",
+      "poster": "https://webtorrent.io/torrents/Sintel/poster.jpg",
+      "url": "magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=Sintel&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337&ws=https%3A%2F%2Fwebtorrent.io%2Ftorrents%2F"
+    },
+    {
+      "id": "tears",
+      "title": "Tears of Steel",
+      "description": "Science fiction short about old friends and robots in Amsterdam. Blender Foundation, CC BY.",
+      "poster": "https://webtorrent.io/torrents/Tears%20of%20Steel/poster.jpg",
+      "url": "magnet:?xt=urn:btih:209c8226b299b308beaf2b9cd3fb49212dbd13ec&dn=Tears%20of%20Steel&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337&ws=https%3A%2F%2Fwebtorrent.io%2Ftorrents%2F"
+    },
+    {
+      "id": "cosmos",
+      "title": "Cosmos Laundromat",
+      "description": "A gloomy sheep meets a salesman with a strange offer. Blender Institute, CC BY.",
+      "poster": "https://webtorrent.io/torrents/Cosmos%20Laundromat/poster.jpg",
+      "url": "magnet:?xt=urn:btih:c9e15763f722f23e98a29decdfae341b98d53056&dn=Cosmos%20Laundromat&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337&ws=https%3A%2F%2Fwebtorrent.io%2Ftorrents%2F"
+    },
+    {
+      "id": "bbb",
+      "title": "Big Buck Bunny",
+      "description": "A gentle giant rabbit gets even with three troublemakers. Blender Foundation, CC BY.",
+      "poster": "https://webtorrent.io/torrents/Big%20Buck%20Bunny/poster.jpg",
+      "url": "magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c&dn=Big%20Buck%20Bunny&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337&ws=https%3A%2F%2Fwebtorrent.io%2Ftorrents%2F"
+    },
+    {
+      "id": "bbb-hls",
+      "title": "Big Buck Bunny (direct)",
+      "description": "The same film as a normal web stream, without P2P.",
+      "url": "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
+    }
+  ]
+}

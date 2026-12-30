@@ -20,6 +20,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.media3.common.PlaybackException
@@ -47,6 +50,7 @@ private fun buildPlayer(context: android.content.Context, entry: MediaEntry): Ex
     val item = saved?.request?.toMediaItem()?.buildUpon()
         ?.setSubtitleConfigurations(entry.subtitleConfigurations())?.build()
     player.setMediaItem(item ?: entry.toMediaItem())
+    player.seekTo(app.library.resumeAt(entry.url))
     return player
 }
 
@@ -75,6 +79,9 @@ fun PlayerScreen(entry: MediaEntry) {
     DisposableEffect(player) {
         val window = (context as ComponentActivity).window
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val bars = WindowCompat.getInsetsController(window, window.decorView)
+        bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        bars.hide(WindowInsetsCompat.Type.systemBars())
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) { buffering = state == Player.STATE_BUFFERING }
             override fun onPlayerError(e: PlaybackException) { error = e.cause?.message ?: e.message }
@@ -83,11 +90,16 @@ fun PlayerScreen(entry: MediaEntry) {
         player.playWhenReady = true
         onDispose {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            bars.show(WindowInsetsCompat.Type.systemBars())
+            context.app.library.record(entry, player.currentPosition, player.duration)
             player.release()
             if (entry.isTorrent) thread { context.app.torrents.release(entry.url) }
         }
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { player.pause() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        context.app.library.record(entry, player.currentPosition, player.duration)
+        player.pause()
+    }
 
     Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) {
         AndroidView(

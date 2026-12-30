@@ -4,47 +4,47 @@ import android.Manifest
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadService
-import coil.compose.AsyncImage
-import dev.lantern.core.LoadResult
 import dev.lantern.core.MediaEntry
-import dev.lantern.core.Repo
+import dev.lantern.core.parseEntry
+import dev.lantern.core.Json
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
         // Picks up downloads that were unfinished when the app last closed.
         DownloadService.start(this, VideoDownloadService::class.java)
         app.media.applyNetworkRule()
         setContent {
             val settings by app.store.settings.collectAsStateWithLifecycle()
-            LanternTheme(settings) { Surface(Modifier.fillMaxSize()) { Root(settings) } }
+            LanternTheme(settings) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { Root(settings) } }
         }
     }
 }
@@ -53,167 +53,104 @@ class MainActivity : ComponentActivity() {
 private fun LanternTheme(s: Settings, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val dark = when (s.theme) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
+    val accent = Color(s.accent)
     var colors = when {
         s.dynamicColor && Build.VERSION.SDK_INT >= 31 ->
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        dark -> darkColorScheme(primary = Color(s.accent), onPrimary = Color.Black)
-        else -> lightColorScheme(primary = Color(s.accent), onPrimary = Color.Black)
+        dark -> darkColorScheme(
+            primary = accent, onPrimary = Color(0xFF111218), background = Color(0xFF121318), surface = Color(0xFF121318),
+            secondaryContainer = Color(0xFF2C2E3A), surfaceContainerHigh = Color(0xFF1E2028), surfaceContainerHighest = Color(0xFF282A33),
+        )
+        else -> lightColorScheme(primary = accent, onPrimary = Color(0xFF111218))
     }
     if (dark && s.amoled) colors = colors.copy(background = Color.Black, surface = Color.Black)
+    // Keep status bar icons readable when the app theme differs from the system theme.
+    SideEffect {
+        val bars = android.graphics.Color.TRANSPARENT
+        val style = if (dark) SystemBarStyle.dark(bars) else SystemBarStyle.light(bars, bars)
+        (context as ComponentActivity).enableEdgeToEdge(style, style)
+    }
     MaterialTheme(colorScheme = colors, content = content)
 }
 
-private val TABS = listOf("Browse", "Downloads", "Settings")
+private fun builtIn(context: android.content.Context): Section {
+    val json = context.assets.open("builtin.json").bufferedReader().use { it.readText() }
+    val o = Json.parse(json) as Map<*, *>
+    val items = (o["items"] as List<*>).map { parseEntry(it, "https://invalid.invalid/") }
+    return Section(o["name"] as String, items)
+}
 
 @Composable
 private fun Root(settings: Settings) {
+    val context = LocalContext.current
     var tab by remember { mutableIntStateOf(0) }
     var playing by remember { mutableStateOf<MediaEntry?>(null) }
-    val context = LocalContext.current
+    var details by remember { mutableStateOf<MediaEntry?>(null) }
+    var inSettings by remember { mutableStateOf(false) }
     var repos by remember { mutableStateOf(context.app.store.repos) }
+    var sections by remember { mutableStateOf(listOf(builtIn(context))) }
+    var errors by remember { mutableStateOf<List<String>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+
+    LaunchedEffect(repos) {
+        loading = true
+        val loaded = withContext(Dispatchers.IO) { repos.map { it to runCatching { context.app.repositories.load(it) } } }
+        val results = loaded.mapNotNull { it.second.getOrNull() }
+        sections = results.flatMap { it.plugins }.map { Section(it.name, it.items) }.filter { it.items.isNotEmpty() } + builtIn(context)
+        errors = results.flatMap { it.errors } +
+            loaded.mapNotNull { (repo, r) -> r.exceptionOrNull()?.let { "$repo: ${it.message}" } }
+        loading = false
+    }
 
     playing?.let { entry ->
         BackHandler { playing = null }
         PlayerScreen(entry)
         return
     }
+    if (inSettings) {
+        BackHandler { inSettings = false }
+        SettingsScreen(settings, repos, { inSettings = false }) { repos = it; context.app.store.repos = it }
+        return
+    }
+    details?.let { entry ->
+        BackHandler { details = null }
+        val related = sections.firstOrNull { section -> section.items.any { it.url == entry.url } }?.items.orEmpty()
+        key(entry.url) { Details(entry, related, { details = null }, { details = it }) { playing = it } }
+        return
+    }
     BackHandler(enabled = tab != 0) { tab = 0 }
 
-    Scaffold(bottomBar = {
-        NavigationBar {
-            TABS.forEachIndexed { i, label ->
-                NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = {}, label = { Text(label) })
-            }
+    Box(Modifier.fillMaxSize()) {
+        when (tab) {
+            0 -> Home(sections, errors, loading, { details = it }, { playing = it }) { inSettings = true }
+            1 -> Search(sections, settings.columns) { details = it }
+            else -> YourStuff({ details = it }) { playing = it }
         }
-    }) { padding ->
-        Box(Modifier.padding(padding)) {
-            when (tab) {
-                0 -> Browse(repos, settings) { playing = it }
-                1 -> DownloadList { playing = it }
-                else -> SettingsScreen(settings, repos) { repos = it; context.app.store.repos = it }
-            }
-        }
+        FloatingNav(tab, Modifier.align(Alignment.BottomCenter)) { tab = it }
     }
 }
 
 @Composable
-private fun Browse(repos: List<Repo>, settings: Settings, play: (MediaEntry) -> Unit) {
-    val context = LocalContext.current
-    var results by remember { mutableStateOf<List<LoadResult>>(emptyList()) }
-    var errors by remember { mutableStateOf<List<String>>(emptyList()) }
-    var loading by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
-    var selected by remember { mutableStateOf<MediaEntry?>(null) }
-    var reload by remember { mutableIntStateOf(0) }
-
-    LaunchedEffect(repos, reload) {
-        loading = true
-        val loaded = withContext(Dispatchers.IO) {
-            repos.map { it to runCatching { context.app.repositories.load(it) } }
-        }
-        results = loaded.mapNotNull { it.second.getOrNull() }
-        errors = results.flatMap { it.errors } +
-            loaded.mapNotNull { (repo, r) -> r.exceptionOrNull()?.let { "$repo: ${it.message}" } }
-        loading = false
-    }
-
-    val shown = results.flatMap { it.plugins }.flatMap { it.items }.distinctBy { it.url }
-        .filter { query.isBlank() || it.title.contains(query, ignoreCase = true) }
-
-    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(query, { query = it }, Modifier.weight(1f), placeholder = { Text("Search") }, singleLine = true)
-            TextButton({ reload++ }) { Text("Refresh") }
-        }
-        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        errors.take(3).forEach { Text(it, color = MaterialTheme.colorScheme.error, maxLines = 2) }
-        if (repos.isEmpty()) Text("Add a GitHub repository in Settings.", Modifier.padding(24.dp))
-        LazyVerticalGrid(
-            GridCells.Fixed(settings.columns),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(vertical = 8.dp),
-        ) {
-            items(shown, key = { it.url }) { item ->
-                Card(Modifier.clickable { selected = item }) {
-                    AsyncImage(item.poster, null, Modifier.fillMaxWidth().aspectRatio(16f / 9), contentScale = ContentScale.Crop)
-                    Text(item.title, Modifier.padding(8.dp), maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-    }
-
-    val scope = rememberCoroutineScope()
-    selected?.let { item ->
-        var message by remember(item) { mutableStateOf<String?>(null) }
-        AlertDialog(
-            onDismissRequest = { selected = null },
-            title = { Text(item.title) },
-            text = {
-                Column {
-                    Text(item.description)
-                    if (item.isTorrent) Text("P2P: other peers can see your IP address, and you upload while downloading.")
-                    message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-                }
-            },
-            confirmButton = { TextButton({ selected = null; play(item) }) { Text("Play") } },
-            dismissButton = {
-                TextButton({
-                    message = "Added to downloads"
-                    if (!item.isTorrent) context.app.media.download(item) { message = it }
-                    else if (!settings.p2p) message = "P2P is turned off"
-                    else scope.launch(Dispatchers.IO) { context.app.torrents.keep(item) }
-                }) { Text("Download") }
-            },
-        )
-    }
-}
-
-private class DownloadRow(val entry: MediaEntry, val status: String, val remove: () -> Unit)
-
-@Composable
-private fun DownloadList(play: (MediaEntry) -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var rows by remember { mutableStateOf<List<DownloadRow>>(emptyList()) }
-
-    LaunchedEffect(Unit) {
-        // Resume anything left over from the last run.
-        if (context.app.torrents.saved.isNotEmpty()) {
-            context.startForegroundService(android.content.Intent(context, TorrentDownloadService::class.java))
-        }
-        while (true) {
-            rows = withContext(Dispatchers.IO) {
-                val web = context.app.media.list().map { d ->
-                    val entry = entryFromJson(String(d.request.data))
-                    val status = when (d.state) {
-                        Download.STATE_COMPLETED -> "Ready"
-                        Download.STATE_FAILED -> "Failed"
-                        Download.STATE_QUEUED, Download.STATE_STOPPED -> "Waiting"
-                        else -> "${d.percentDownloaded.coerceAtLeast(0f).toInt()}%"
-                    }
-                    DownloadRow(entry, status) { context.app.media.remove(d.request.id) }
-                }
-                val torrents = context.app.torrents.saved.map { (url, json) ->
-                    DownloadRow(entryFromJson(json), "P2P") {
-                        scope.launch(Dispatchers.IO) { context.app.torrents.delete(url) }
+private fun FloatingNav(selected: Int, modifier: Modifier, select: (Int) -> Unit) {
+    val items = listOf("Home" to Icons.Rounded.Home, "Search" to Icons.Rounded.Search, "Your stuff" to Icons.Rounded.VideoLibrary)
+    Surface(
+        modifier.navigationBarsPadding().padding(bottom = 16.dp), shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest, shadowElevation = 12.dp,
+    ) {
+        Row(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            items.forEachIndexed { i, (label, icon) ->
+                val active = i == selected
+                Surface(color = if (active) MaterialTheme.colorScheme.primary else Color.Transparent, shape = CircleShape) {
+                    Row(
+                        Modifier.clip(CircleShape).clickable { select(i) }.animateContentSize()
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(icon, label)
+                        if (active) Text(label, Modifier.padding(start = 8.dp), fontWeight = FontWeight.Bold)
                     }
                 }
-                web + torrents
             }
-            delay(1500)
-        }
-    }
-
-    if (rows.isEmpty()) Text("Nothing downloaded yet.", Modifier.padding(24.dp))
-    LazyColumn(Modifier.fillMaxSize()) {
-        items(rows) { row ->
-            ListItem(
-                headlineContent = { Text(row.entry.title) },
-                supportingContent = { Text(row.status) },
-                trailingContent = { TextButton(row.remove) { Text("Delete") } },
-                modifier = Modifier.clickable { play(row.entry) },
-            )
         }
     }
 }

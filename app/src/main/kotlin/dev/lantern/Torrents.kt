@@ -36,10 +36,13 @@ class Torrents(private val context: Context) {
     private val streamDir = File(context.cacheDir, "stream")
     private val saveDir = File(context.filesDir, "torrents")
     private val prefs = context.getSharedPreferences("torrents", Context.MODE_PRIVATE)
-    private val open = HashMap<String, TorrentFile>()
+    private val open = java.util.concurrent.ConcurrentHashMap<String, TorrentFile>()
 
     /** Magnet link to entry JSON, for every torrent the user chose to keep. */
     val saved: Map<String, String> get() = prefs.all.mapValues { it.value as String }
+
+    /** Not synchronized, so the UI never waits behind a metadata fetch. */
+    fun progress(url: String): Float? = open[url]?.let { runCatching { it.handle.status().progress() }.getOrNull() }
 
     @Synchronized
     fun open(entry: MediaEntry): TorrentFile {
