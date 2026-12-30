@@ -11,6 +11,16 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: 8.11.1 }
+      - name: Fetch public domain catalog
+        run: python3 tools/fetch_archive.py
+      - name: Restore signing key
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          if [ -n "$SIGNING_KEY" ]; then
+            echo "$SIGNING_KEY" | base64 -d > "$RUNNER_TEMP/lantern.jks"
+            echo "LANTERN_KEYSTORE=$RUNNER_TEMP/lantern.jks" >> "$GITHUB_ENV"
+          fi
       - run: gradle :core:check :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
@@ -25,4 +35,4 @@ jobs:
           if gh release view "v$version" >/dev/null 2>&1; then echo "v$version already released"; exit 0; fi
           cp app/build/outputs/apk/debug/app-debug.apk "Lantern-$version-debug.apk"
           gh release create "v$version" "Lantern-$version-debug.apk" --target "$GITHUB_SHA" \
-            --title "Lantern $version" --notes "Debug build. Not yet tested on a device."
+            --title "Lantern $version" --notes "Debug build. Public domain titles: $(python3 -c 'import json; print(", ".join(i["title"]+" ["+i["id"]+"]" for s in json.load(open("app/src/main/assets/archive.json"))["sections"] for i in s["items"]))')"

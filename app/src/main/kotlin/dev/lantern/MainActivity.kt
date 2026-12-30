@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.exoplayer.offline.DownloadService
 import dev.lantern.core.MediaEntry
+import dev.lantern.core.Repo
 import dev.lantern.core.parseEntry
 import dev.lantern.core.Json
 import kotlinx.coroutines.Dispatchers
@@ -73,11 +74,23 @@ private fun LanternTheme(s: Settings, content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = colors, content = content)
 }
 
-private fun builtIn(context: android.content.Context): Section {
-    val json = context.assets.open("builtin.json").bufferedReader().use { it.readText() }
-    val o = Json.parse(json) as Map<*, *>
-    val items = (o["items"] as List<*>).map { parseEntry(it, "https://invalid.invalid/") }
-    return Section(o["name"] as String, items)
+/** Titles shipped with the app. archive.json is generated at build time and may be absent in local builds. */
+private fun builtIn(context: android.content.Context): List<Section> {
+    fun read(name: String) = runCatching {
+        Json.parse(context.assets.open(name).bufferedReader().use { it.readText() }) as Map<*, *>
+    }.getOrNull()
+    fun section(o: Map<*, *>) = Section(
+        o["name"] as String,
+        (o["items"] as List<*>).mapNotNull { runCatching { parseEntry(it, "https://invalid.invalid/") }.getOrNull() },
+    )
+    val archive = (read("archive.json")?.get("sections") as? List<*>).orEmpty().map { section(it as Map<*, *>) }
+    return listOfNotNull(read("builtin.json")?.let(::section)) + archive
+}
+
+private fun describe(error: Throwable) = when {
+    error.message?.startsWith("HTTP 404") == true -> "Not a Lantern repository (no plugins.json)."
+    error is java.io.IOException -> "Could not connect. Check your internet."
+    else -> "This repository could not be read."
 }
 
 @Composable
@@ -88,17 +101,19 @@ private fun Root(settings: Settings) {
     var details by remember { mutableStateOf<MediaEntry?>(null) }
     var inSettings by remember { mutableStateOf(false) }
     var repos by remember { mutableStateOf(context.app.store.repos) }
-    var sections by remember { mutableStateOf(listOf(builtIn(context))) }
+    var sections by remember { mutableStateOf(builtIn(context)) }
     var errors by remember { mutableStateOf<List<String>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
+    var broken by remember { mutableStateOf<List<Pair<Repo, String>>>(emptyList()) }
 
     LaunchedEffect(repos) {
         loading = true
         val loaded = withContext(Dispatchers.IO) { repos.map { it to runCatching { context.app.repositories.load(it) } } }
         val results = loaded.mapNotNull { it.second.getOrNull() }
         sections = results.flatMap { it.plugins }.map { Section(it.name, it.items) }.filter { it.items.isNotEmpty() } + builtIn(context)
-        errors = results.flatMap { it.errors } +
-            loaded.mapNotNull { (repo, r) -> r.exceptionOrNull()?.let { "$repo: ${it.message}" } }
+        broken = loaded.filter { it.second.isFailure }
+            .map { (repo, r) -> repo to describe(r.exceptionOrNull()!!) }
+        errors = results.flatMap { it.errors }
         loading = false
     }
 
@@ -122,7 +137,10 @@ private fun Root(settings: Settings) {
 
     Box(Modifier.fillMaxSize()) {
         when (tab) {
-            0 -> Home(sections, errors, loading, { details = it }, { playing = it }) { inSettings = true }
+            0 -> Home(
+                sections, errors, broken, loading, { repo -> repos = repos - repo; context.app.store.repos = repos },
+                { details = it }, { playing = it },
+            ) { inSettings = true }
             1 -> Search(sections, settings.columns) { details = it }
             else -> YourStuff({ details = it }) { playing = it }
         }

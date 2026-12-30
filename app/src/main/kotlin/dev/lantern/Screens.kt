@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.exoplayer.offline.Download
 import dev.lantern.core.MediaEntry
+import dev.lantern.core.Repo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -41,7 +42,7 @@ data class Section(val name: String, val items: List<MediaEntry>)
 
 @Composable
 fun Home(
-    sections: List<Section>, errors: List<String>, loading: Boolean,
+    sections: List<Section>, errors: List<String>, broken: List<Pair<Repo, String>>, loading: Boolean, remove: (Repo) -> Unit,
     open: (MediaEntry) -> Unit, play: (MediaEntry) -> Unit, settings: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -54,6 +55,17 @@ fun Home(
             else item { Spacer(Modifier.statusBarsPadding().height(80.dp)) }
             if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(20.dp)) }
             items(errors.take(3)) { Text(it, Modifier.padding(horizontal = 20.dp), MaterialTheme.colorScheme.error, maxLines = 2) }
+            items(broken) { (repo, reason) ->
+                Card(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), shape = RoundedCornerShape(24.dp)) {
+                    Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(repo.toString(), maxLines = 1, fontWeight = FontWeight.Bold, overflow = TextOverflow.Ellipsis)
+                            Text(reason, style = MaterialTheme.typography.bodySmall)
+                        }
+                        TextButton({ remove(repo) }) { Text("Remove") }
+                    }
+                }
+            }
             if (resume.isNotEmpty()) item {
                 Title("Pick up where you left off")
                 LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

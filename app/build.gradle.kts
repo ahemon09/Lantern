@@ -11,8 +11,17 @@ android {
         applicationId = "dev.lantern"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
+    }
+    // A private key kept outside the repository lets new builds install over old ones.
+    System.getenv("LANTERN_KEYSTORE")?.takeIf { file(it).length() > 0 }?.let { path ->
+        signingConfigs.getByName("debug") {
+            storeFile = file(path)
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
     buildFeatures { compose = true }
     compileOptions {
