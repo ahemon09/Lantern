@@ -13,7 +13,7 @@ SECTIONS = {
         ("The Cabinet of Dr. Caligari", 1920), ("Nanook of the North", 1922),
     ],
     "Public domain features": [
-        ("Night of the Living Dead", 1968), ("His Girl Friday", 1940), ("Charade", 1963),
+        ("Night of the Living Dead", 1968), ("His Girl Friday", 1940),
         ("House on Haunted Hill", 1959), ("Carnival of Souls", 1962), ("D.O.A.", 1950),
     ],
 }

@@ -11,8 +11,8 @@ android {
         applicationId = "dev.lantern"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.3.1"
     }
     // A private key kept outside the repository lets new builds install over old ones.
     System.getenv("LANTERN_KEYSTORE")?.takeIf { file(it).length() > 0 }?.let { path ->
